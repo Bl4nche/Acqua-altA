@@ -10,10 +10,19 @@ LIVE_CSV = Path("data/processed/live.csv")
 LIVE_JSON = Path("docs/live.json")
 
 
+class SourceNotJSON(requests.RequestException):
+    """La fonte ha risposto, ma non con JSON (es. pagina anti-bot di Incapsula)."""
+
+
 def get_json(name):
     r = requests.get(BASE + name, timeout=30)
     r.raise_for_status()
-    return r.json()
+    try:
+        return r.json()
+    except ValueError:
+        kind = r.headers.get("Content-Type", "sconosciuto")
+        hint = " (pagina anti-bot Incapsula)" if "Incapsula" in r.text else ""
+        raise SourceNotJSON(f"{name} non è JSON: risposta {kind}{hint}") from None
 
 
 def fetch_reading():
@@ -42,7 +51,12 @@ def astronomical_cm(local_time):
 
 
 def main():
-    reading = fetch_reading()
+    try:
+        reading = fetch_reading()
+    except SourceNotJSON as e:
+        # ::warning:: appare come avviso nel riepilogo del run su GitHub Actions
+        print(f"::warning::Fonte dati non disponibile, {e}. Esco senza modificare nulla.")
+        return
     if reading is None:
         print("Nessuna lettura valida: esco senza modificare nulla.")
         return
